@@ -45,15 +45,16 @@ export function Modal({
         onClick={onClose}
       />
       <div
+        role="dialog" aria-modal="true" aria-label={title}
         className={cn(
-          "relative w-full rounded-2xl border border-gray-100 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-200",
+          "relative max-h-[90dvh] overflow-y-auto w-full rounded-2xl border border-gray-100 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-200",
           sizes[size]
         )}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
           <h2 className="text-base font-bold text-gray-900">{title}</h2>
           <button
-            onClick={onClose}
+            aria-label="بستن" type="button" onClick={onClose}
             className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition"
           >
             <X size={18} />

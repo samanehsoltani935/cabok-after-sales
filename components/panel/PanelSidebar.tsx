@@ -74,6 +74,7 @@ const menus: Record<string, { title: string; items: MenuItem[] }> = {
         label: "کاربران",
         icon: <Users size={16} />,
       },
+      { href: "/manager/device-models", label: "مدل‌های دستگاه", icon: <Package size={16} /> },
       {
         href: "/manager/devices",
         label: "دستگاه‌ها",

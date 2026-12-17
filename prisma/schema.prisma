@@ -59,6 +59,7 @@ model User {
 
   customerProfile   CustomerProfile?
   technicianProfile TechnicianProfile?
+  reviewedRegistrations DeviceRegistration[]
   assignedRequests  ServiceRequest[]       @relation("AssignedTechnician")
   statusChanges     RequestStatusHistory[]
   serviceReports    ServiceReport[]
@@ -75,6 +76,7 @@ model CustomerProfile {
   nationalCodeOrCompanyId String?
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  registrations DeviceRegistration[]
   devices Device[]
   requests ServiceRequest[]
 }
@@ -89,9 +91,56 @@ model TechnicianProfile {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+model DeviceModel {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  image          String?
+  warrantyMonths Int
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  devices       Device[]
+  registrations DeviceRegistration[]
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model DeviceRegistration {
+  id              String             @id @default(cuid())
+  customerId      String
+  modelId         String
+  serialNumber    String
+  branch          String?
+  status          RegistrationStatus @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  reviewedAt      DateTime?
+  reviewedById    String?
+  deviceId        String?            @unique
+
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  model      DeviceModel     @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  reviewedBy User?           @relation(fields: [reviewedById], references: [id], onDelete: Restrict)
+  device     Device?         @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  // SQL additionally enforces one pending application per normalized serial.
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+}
+
 model Device {
   id               String         @id @default(cuid())
   customerId       String
+  // Preserve the model name recorded at registration, including legacy devices.
+  modelId          String?
+  catalogModel     DeviceModel? @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  registration     DeviceRegistration?
   model            String
   serialNumber     String         @unique
   branch           String?
@@ -105,6 +154,9 @@ model Device {
 
   customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
   requests ServiceRequest[]
+
+  @@index([modelId])
+  @@index([customerId])
 }
 
 model ServiceRequest {

@@ -1,120 +1,71 @@
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-export const dynamicParams = true;
-
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
-import { redirect } from "next/navigation";
+import { catalog, customerClaims, customerDevices } from "@/lib/services/device.service";
+import { faDate } from "@/lib/domain/device-warranty";
 import { AddDeviceButton } from "@/components/customer/AddDeviceModal";
-import { WarrantyBadge } from "@/components/shared/Badges";
-import { calculateWarrantyStatus } from "@/lib/domain/warranty";
 import { DevicesEmptyState } from "@/components/customer/DevicesEmptyState";
+import { CoverageBadge, DecisionBadge, ModelPhoto } from "@/components/devices/DeviceUI";
 
-export default async function CustomerDevicesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function CustomerDevicesPage({ searchParams }: { searchParams: { add?: string } }) {
   const session = await getSession();
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  if (session.role !== "CUSTOMER") {
-    redirect("/login");
-  }
-
-  const profile = await prisma.customerProfile.findUnique({
-    where: { userId: session.userId },
-  });
-
-  if (!profile) {
-    redirect("/dashboard/profile");
-  }
-
-  const devices = await prisma.device.findMany({
-    where: { customerId: profile.id },
-    orderBy: { createdAt: "desc" },
-  });
-
+  if (session?.role !== "CUSTOMER") redirect("/login");
+  const userId = session.userId;
+  const profile = await prisma.customerProfile.findUnique({ where: { userId }, select: { id: true } });
+  if (!profile) redirect("/dashboard/profile");
+  const [devices, claims, models] = await Promise.all([
+    customerDevices(userId), customerClaims(userId), catalog(),
+  ]);
   return (
-    <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-gray-900">دستگاه‌های من</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            مدیریت سریال‌ها و مشخصات دستگاه‌های ثبت‌شده
-          </p>
+          <h1 className="text-xl font-bold text-gray-900">دستگاه‌های من</h1>
+          <p className="mt-2 text-sm text-gray-500">مشخصات، گارانتی و سوابق خدمات دستگاه‌های تأییدشده</p>
         </div>
-
-        <AddDeviceButton />
-      </div>
-
-      {devices.length === 0 ? (
-        <DevicesEmptyState />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {devices.map((device) => {
-            const warranty = calculateWarrantyStatus(device.warrantyEndDate);
-
-            return (
-              <div
-                key={device.id}
-                className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-bold text-gray-900">
-                      {device.model}
-                    </div>
-
-                    <div className="mt-1 text-xs text-gray-500">
-                      سریال:{" "}
-                      <span className="font-mono" dir="ltr">
-                        {device.serialNumber}
-                      </span>
-                    </div>
-                  </div>
-
-                  <WarrantyBadge status={warranty.status} />
+        <AddDeviceButton models={models} initiallyOpen={searchParams.add === "1"} />
+      </header>
+      {!devices.length ? <DevicesEmptyState /> :
+        <section className="grid gap-4 md:grid-cols-2">
+          {devices.map(device => (
+            <article key={device.id} className="min-w-0 space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <ModelPhoto model={device.catalogModel} />
+                <div className="min-w-0 flex-1 break-words">
+                  <h2 className="font-bold">{device.catalogModel?.name ?? device.model}</h2>
+                  <span className="text-xs text-gray-500">سریال <bdi dir="ltr" className="font-mono">{device.serialNumber}</bdi></span>
                 </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-600">
-                  <div className="rounded-xl bg-gray-50 px-3 py-2">
-                    <div className="text-[11px] text-gray-500">شعبه</div>
-                    <div className="font-medium text-gray-800">
-                      {device.branch || "—"}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-gray-50 px-3 py-2">
-                    <div className="text-[11px] text-gray-500">گارانتی</div>
-                    <div className="font-medium text-gray-800">
-                      {warranty.isExpired
-                        ? "منقضی"
-                        : `${warranty.remainingDays} روز باقی‌مانده`}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between">
-                  <Link
-                    href={`/customer/requests/new?deviceId=${device.id}`}
-                    className="text-sm font-semibold text-primary transition hover:text-primary/80"
-                  >
-                    ثبت درخواست
-                  </Link>
-
-                  <Link
-                    href={`/customer/devices/${device.id}`}
-                    className="text-xs text-gray-600 transition hover:text-gray-900"
-                  >
-                    جزئیات
-                  </Link>
-                </div>
+                <CoverageBadge device={device} />
               </div>
-            );
-          })}
-        </div>
-      )}
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 text-xs leading-6">
+                <p className="break-words">شعبه<br />{device.branch || "—"}</p>
+                <p>پایان گارانتی<br />{faDate(device.warrantyEndDate)}</p>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 text-sm">
+                <Link href={"/customer/devices/" + device.id} className="font-semibold text-primary">جزئیات و سوابق</Link>
+                <Link href={"/customer/requests/new?deviceId=" + device.id} className="text-gray-700 hover:text-primary">ثبت درخواست خدمات</Link>
+              </div>
+            </article>
+          ))}
+        </section>}
+      {claims.length > 0 && <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 font-bold">پیگیری درخواست‌های ثبت دستگاه</h2>
+        <ul className="divide-y">
+          {claims.map(c => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+              <div className="min-w-0 space-y-1 break-words">
+                <p className="font-semibold">{c.model.name} · <bdi dir="ltr">{c.serialNumber}</bdi></p>
+                <p className="text-xs text-gray-500">ارسال {faDate(c.createdAt)} {c.reviewedAt && " · بررسی " + faDate(c.reviewedAt)}</p>
+                {c.rejectionReason && <p className="text-rose-700">دلیل رد: {c.rejectionReason}</p>}
+              </div>
+              <DecisionBadge status={c.status} />
+            </li>
+          ))}
+        </ul>
+      </section>}
     </div>
   );
 }

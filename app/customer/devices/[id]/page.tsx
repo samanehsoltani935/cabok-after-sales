@@ -4,11 +4,12 @@ export const dynamicParams = true;
 
 import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
-import { prisma } from "@/lib/db/prisma";
+import { customerDevice } from "@/lib/services/device.service";
 import { redirect, notFound } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
-import { WarrantyBadge, StatusBadge } from "@/components/shared/Badges";
-import { calculateWarrantyStatus } from "@/lib/domain/warranty";
+import { StatusBadge } from "@/components/shared/Badges";
+import { CoverageBadge, ModelPhoto } from "@/components/devices/DeviceUI";
+import { faDate } from "@/lib/domain/device-warranty";
 
 export default async function DeviceDetailPage({
   params,
@@ -18,22 +19,9 @@ export default async function DeviceDetailPage({
   const session = await getSession();
   if (session?.role !== "CUSTOMER") redirect("/login");
 
-  const device = await prisma.device.findUnique({
-    where: { id: params.id },
-    include: {
-      requests: { orderBy: { createdAt: "desc" } },
-      customer: true,
-    },
-  });
-
+  const device = await customerDevice(params.id, session.userId);
   if (!device) notFound();
-  if (
-    device.customer.userId !== session.userId
-  ) {
-    redirect("/customer/devices");
-  }
-
-  const warranty = calculateWarrantyStatus(device.warrantyEndDate);
+  const model = device.catalogModel?.name ?? device.model;
 
   return (
     <div className="space-y-5">
@@ -41,7 +29,7 @@ export default async function DeviceDetailPage({
         <Link href="/customer/devices" className="text-sm text-primary hover:underline">
           ← بازگشت به لیست
         </Link>
-        <h1 className="text-lg font-bold text-gray-900 mt-2">{device.model}</h1>
+        <h1 className="text-lg font-bold text-gray-900 mt-2">{model}</h1>
         <p className="text-sm text-gray-500 font-mono" dir="ltr">
           {device.serialNumber}
         </p>
@@ -51,26 +39,17 @@ export default async function DeviceDetailPage({
         <Card>
           <CardHeader title="مشخصات دستگاه" />
           <CardContent className="space-y-3 text-sm">
-            <Row label="مدل" value={device.model} />
+            <ModelPhoto model={device.catalogModel} />
+            <Row label="مدل" value={model} />
+            <Row label="کد مدل" value={device.catalogModel?.code ?? "—"} ltr />
             <Row label="شماره سریال" value={device.serialNumber} ltr />
             <Row label="شعبه" value={device.branch || "—"} />
-            <Row
-              label="تاریخ خرید"
-              value={
-                device.purchaseDate
-                  ? device.purchaseDate.toLocaleDateString("fa-IR")
-                  : "—"
-              }
-            />
-            <div className="flex items-center gap-2">
-              <span className="text-gray-500">وضعیت گارانتی:</span>
-              <WarrantyBadge status={warranty.status} />
-              {!warranty.isExpired && (
-                <span className="text-gray-700">
-                  ({warranty.remainingDays} روز باقی‌مانده)
-                </span>
-              )}
-            </div>
+            <Row label="تاریخ خرید" value={faDate(device.purchaseDate)} />
+            <Row label="تاریخ نصب" value={faDate(device.installationDate)} />
+            <Row label="شروع گارانتی" value={faDate(device.warrantyStartDate)} />
+            <Row label="پایان گارانتی" value={faDate(device.warrantyEndDate)} />
+            <CoverageBadge device={device} />
+            <Link href={"/customer/requests/new?deviceId=" + device.id} className="block font-semibold text-primary">ثبت درخواست خدمات</Link>
           </CardContent>
         </Card>
 
@@ -93,7 +72,11 @@ export default async function DeviceDetailPage({
                       >
                         {r.trackingCode}
                       </Link>
-                      <p className="text-xs text-gray-500 mt-0.5">{r.title}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{r.title} · {faDate(r.createdAt)}</p>
+                      {r.serviceReports.map(report =>
+                        <p key={report.id} className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-gray-50 p-3 text-xs leading-6">
+                          {faDate(report.createdAt)} · {report.actionsDone}
+                        </p>)}
                     </div>
                     <StatusBadge status={r.status} />
                   </li>
@@ -119,7 +102,7 @@ function Row({
   return (
     <div className="flex justify-between gap-4">
       <span className="text-gray-500">{label}</span>
-      <span className="font-medium text-gray-800" dir={ltr ? "ltr" : undefined}>
+      <span className="min-w-0 break-words font-medium text-gray-800" dir={ltr ? "ltr" : undefined}>
         {value}
       </span>
     </div>

@@ -36,16 +36,6 @@ export const registerSchema = profileSchema.extend({
     .refine(value => !value || /^\d{10,11}$/.test(value), "کد ملی یا شناسه شرکت باید ۱۰ یا ۱۱ رقم باشد").optional(),
 });
 
-export const deviceSchema = z.object({
-  model: z.string().min(1, "مدل دستگاه الزامی است"),
-  serialNumber: z.string().min(1, "شماره سریال الزامی است"),
-  branch: z.string().optional(),
-  purchaseDate: z.string().optional(),
-  installationDate: z.string().optional(),
-  warrantyStartDate: z.string().optional(),
-  warrantyEndDate: z.string().optional(),
-});
-
 export const serviceRequestSchema = z.object({
   deviceId: z.string().min(1, "دستگاه را انتخاب کنید"),
   title: z.string().min(3, "عنوان درخواست الزامی است"),
@@ -105,5 +95,4 @@ export const sparePartSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
-export type DeviceInput = z.infer<typeof deviceSchema>;
 export type ServiceRequestInput = z.infer<typeof serviceRequestSchema>;

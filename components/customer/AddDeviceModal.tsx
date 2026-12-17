@@ -1,124 +1,55 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Plus } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { Button } from "@/components/ui/Button";
-import { DEVICE_MODELS } from "@/lib/constants/labels";
-import { addDeviceAction } from "@/app/actions/device.actions";
-import { useToast } from "@/components/ui/Toast";
+import { ModelPhoto, type Model, type Option } from "@/components/devices/DeviceUI";
+import { fields, useDeviceMutation } from "@/components/devices/useDeviceMutation";
+import { WarrantyFields } from "@/components/devices/WarrantyFields";
 
-export function AddDeviceModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
+export function AddDeviceButton({ models, owners, initiallyOpen = false }: {
+  models: Model[]; owners?: Option[]; initiallyOpen?: boolean;
 }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    setErrors({});
-
-    const formData = new FormData(e.currentTarget);
-
-    startTransition(async () => {
-      const result = await addDeviceAction(formData);
-
-      if (result.success) {
-        toast("دستگاه با موفقیت ثبت شد", "success");
-        onClose();
-        router.refresh();
-      } else {
-        toast(result.error || "خطا در ثبت دستگاه", "error");
-      }
-    });
+  const [open, setOpen] = useState(initiallyOpen);
+  const [selected, setSelected] = useState("");
+  const model = models.find(item => item.id === selected);
+  const { busy, send } = useDeviceMutation();
+  const close = () => { setOpen(false); setSelected(""); };
+  const title = owners ? "ثبت دستگاه برای مشتری" : "درخواست ثبت دستگاه";
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const saved = await send("devices", "POST", fields(event.currentTarget),
+      owners ? "دستگاه به نام مشتری ثبت شد." : "درخواست برای تأیید مدیر ارسال شد.");
+    if (saved) close();
   }
-
-  const modelOptions = [
-    { value: "", label: "انتخاب مدل..." },
-    ...DEVICE_MODELS.map((model) => ({
-      value: model,
-      label: model,
-    })),
-  ];
-
-  return (
-    <Modal open={open} onClose={onClose} title="افزودن دستگاه جدید">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <Input
-          id="deviceName"
-          name="deviceName"
-          label="نام دستگاه"
-          placeholder="مثلاً لیزر الکساندرایت"
-        />
-
-        <Select
-          id="model"
-          name="model"
-          label="مدل دستگاه"
-          required
-          options={modelOptions}
-          error={errors.model}
-        />
-
-        <Input
-          id="serialNumber"
-          name="serialNumber"
-          label="شماره سریال"
-          placeholder="KB-2025-0001"
-          dir="ltr"
-          required
-          error={errors.serialNumber}
-        />
-
-        <Input
-          id="installationDate"
-          name="installationDate"
-          label="تاریخ نصب"
-          type="date"
-        />
-
-        <Input
-          id="branch"
-          name="branch"
-          label="شعبه"
-          placeholder="مثلاً شعبه مرکزی"
-        />
-
-        <div className="flex gap-3 pt-2">
-          <Button type="submit" loading={pending} className="flex-1">
-            ثبت دستگاه
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            className="flex-1"
-          >
-            انصراف
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-export function AddDeviceButton() {
-  const [open, setOpen] = useState(false);
-
   return (
     <>
-      <Button onClick={() => setOpen(true)}>افزودن دستگاه</Button>
-      <AddDeviceModal open={open} onClose={() => setOpen(false)} />
+      <Button onClick={() => setOpen(true)}><Plus size={16} />{title}</Button>
+      <Modal open={open} onClose={() => !busy && close()} title={title}>
+        {!models.length ? <p>هنوز مدل فعالی برای ثبت وجود ندارد.</p> :
+          owners && !owners.length ? <p>هنوز مشتری فعالی با پروفایل کامل وجود ندارد.</p> :
+          <form onSubmit={submit} className="space-y-4">
+            {owners && <Select label="مالک دستگاه" id="customerId" name="customerId" required
+              options={[{ value: "", label: "انتخاب مشتری" }, ...owners]} />}
+            <Select id="modelId" name="modelId" label="مدل دستگاه" required value={selected}
+              onChange={event => setSelected(event.target.value)}
+              options={[{ value: "", label: "انتخاب مدل" }, ...models.map(item => ({
+                value: item.id, label: item.name + " — " + item.code,
+              }))]} />
+            {model && <div className="flex items-center gap-3 rounded-xl bg-sky-50 p-3 text-sm text-sky-900">
+              <ModelPhoto model={model} />{model.warrantyMonths.toLocaleString("fa-IR")} ماه گارانتی مدل
+            </div>}
+            <Input required id="serialNumber" name="serialNumber" dir="ltr" maxLength={80}
+              label="شماره سریال روی دستگاه" placeholder="KB-2026-001" />
+            <Input id="branch" name="branch" maxLength={120} label="شعبه (اختیاری)" />
+            {owners ? <WarrantyFields months={model?.warrantyMonths} /> :
+              <p className="text-sm leading-6 text-gray-500">پس از تأیید مالکیت توسط مدیر، دستگاه در فهرست خدمات قرار می‌گیرد.</p>}
+            <Button className="w-full" loading={busy}>{owners ? "ثبت دستگاه" : "ارسال برای تأیید"}</Button>
+          </form>}
+      </Modal>
     </>
   );
 }

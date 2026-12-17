@@ -48,6 +48,28 @@ try {
   const psql = query => docker(["exec", "-i", id, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
     "-U", "postgres", "-d", "cabok_test"], query);
   psql(sql);
+  stage = "testing the device catalog migration";
+  if (check) {
+    // Exercise the migration on a populated, disposable schema before the real test run.
+    psql(`CREATE SCHEMA trial; SET search_path TO trial;
+      ${sql.toString()}
+      INSERT INTO "User" (id,"fullName",email,"passwordHash","updatedAt")
+        VALUES ('u','demo','demo@example.invalid','unused',now());
+      INSERT INTO "CustomerProfile" (id,"userId","clinicName") VALUES ('p','u','demo');
+      INSERT INTO "Device" (id,"customerId",model,"serialNumber","updatedAt")
+        VALUES ('d','p','Original','ab-۱۲',now());
+      INSERT INTO "ServiceRequest" (id,"customerId","trackingCode","deviceId",title,"problemDescription","updatedAt")
+        VALUES ('r','p','ticket','d','demo','demo',now());`);
+  }
+  const migration = readFileSync("prisma/migrations/20261217193000_device_catalog/migration.sql", "utf8");
+  if (check) {
+    psql("SET search_path TO trial;\n" + migration);
+    assert.equal(psql(`SET search_path TO trial;
+      SELECT count(*) FROM "Device" d JOIN "ServiceRequest" r ON r."deviceId"=d.id
+      WHERE d.model='Original' AND d."modelId" IS NULL AND cabok_serial(d."serialNumber")='AB-12'`), "1");
+    console.log("Isolated populated migration passed");
+  }
+  psql(migration);
   Object.assign(process.env, {
     DATABASE_URL: "postgresql://postgres:" + dbPassword + "@127.0.0.1:" + port + "/cabok_test",
     JWT_SECRET: random(), JWT_EXPIRES_IN: "1h", NEXT_TELEMETRY_DISABLED: "1",
@@ -63,6 +85,20 @@ try {
   await once(server, "listening");
   const base = "http://127.0.0.1:3100";
   if (!check) {
+    // Optional interactive manager provisioning is restricted to this temporary container.
+    if (process.argv.includes("--manager")) {
+      const { createInterface } = await import("node:readline");
+      const consoleInput = createInterface({ input: process.stdin, output: process.stdout });
+      console.log("Register manager@example.invalid locally, then type promote here before logging in.");
+      consoleInput.on("line", line => {
+        if (line.trim() === "stop") process.exit(0);
+        if (line.trim() === "promote") {
+          const result = psql(`UPDATE "User" SET role='MANAGER',"updatedAt"=now()
+            WHERE email='manager@example.invalid' AND role='CUSTOMER' RETURNING 1`);
+          console.log(result === "1" ? "Manager ready. Log in again." : "No matching customer.");
+        }
+      });
+    }
     console.log("Temporary test site:", base, "— Ctrl+C stops it and discards test data.");
   } else {
     let cookie = "";
@@ -73,10 +109,10 @@ try {
         body: body && JSON.stringify(body), signal: AbortSignal.timeout(90000),
       });
       console.log(stage, response.status);
-      assert.equal(response.status, status);
+      assert.ok([status].flat().includes(response.status));
       const text = await response.text();
       assert.ok(!/passwordHash|cabok_teb_token|nationalCodeOrCompanyId/i.test(text));
-      return { json: JSON.parse(text), headers: response.headers };
+      return { json: JSON.parse(text), headers: response.headers, status: response.status };
     }
     const input = {
       email: "sample@example.invalid", password: random(), fullName: "کاربر آزمایشی",
@@ -127,6 +163,10 @@ try {
     cookie = repaired.headers.get("set-cookie").split(";")[0];
     assert.equal((await call("/api/me", 200)).json.profile.clinicName, input.clinicName);
     await call("/api/requests?id=ticket", 404);
+    stage = "device checks";
+    const { checkDevices } = await import("./check-devices.mjs");
+    await checkDevices({ call, psql, input, setCookie: value => { cookie = value; }, second: cookie });
+    cookie = repaired.headers.get("set-cookie").split(";")[0];
     psql(`UPDATE "User" SET "isActive"=false WHERE id='legacy'`);
     await call("/api/me", 401);
     console.log("Isolated smoke test passed");

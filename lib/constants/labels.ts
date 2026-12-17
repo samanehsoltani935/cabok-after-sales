@@ -38,14 +38,6 @@ export const WARRANTY_STATUS_LABELS: Record<WarrantyStatus, string> = {
   EXPIRING_SOON: "رو به اتمام",
 };
 
-export const DEVICE_MODELS = [
-  "آلکساندرایت نابلکس (Noblex)",
-  "دایود لومینس (Lumenis)",
-  "IPL Candela",
-  "Nd:YAG Quanta",
-  "CO2 Fraxel",
-];
-
 export const STATUS_COLORS: Record<RequestStatus, string> = {
   NEW: "bg-blue-50 text-blue-700 border-blue-100",
   IN_REVIEW: "bg-indigo-50 text-indigo-700 border-indigo-100",
