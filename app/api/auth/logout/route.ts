@@ -1,10 +1,11 @@
-﻿import { clearAuthCookie } from "@/lib/auth/session";
-import { apiSuccess } from "@/lib/api/helpers";
-
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+import { logout } from "@/lib/auth/session";
+import { authResponse, authFailure } from "@/lib/api/auth";
 
 export async function POST() {
-  await clearAuthCookie();
-  return apiSuccess({ message: "خروج موفق" });
+  try {
+    await logout();
+    return authResponse({ success: true, message: "خروج موفق بود." });
+  } catch (error) {
+    return authFailure(error);
+  }
 }

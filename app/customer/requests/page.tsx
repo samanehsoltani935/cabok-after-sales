@@ -25,7 +25,7 @@ export default async function CustomerRequestsPage() {
   });
 
   if (!profile) {
-    redirect("/register");
+    redirect("/dashboard/profile");
   }
 
   const requests = await prisma.serviceRequest.findMany({

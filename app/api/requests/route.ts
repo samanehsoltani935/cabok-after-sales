@@ -1,4 +1,4 @@
-﻿export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { NextRequest } from "next/server";
 import {
@@ -15,7 +15,7 @@ import {
   getRequestById,
   listRequests,
 } from "@/lib/services/request.service";
-import { RequestStatus } from "@prisma/client";
+import { RequestStatus, RequestPriority } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   const session = await getApiSession(request);
@@ -31,28 +31,22 @@ export async function GET(request: NextRequest) {
   const id = searchParams.get("id");
 
   if (id) {
-    const req = await getRequestById(id);
+    const req = await getRequestById(id, session!);
     if (!req) return apiError("درخواست یافت نشد", 404);
     return apiSuccess(req);
   }
 
-  const filters: Parameters<typeof listRequests>[0] = {};
-
-  if (session!.role === "CUSTOMER") {
-    const profile = await prisma.customerProfile.findUnique({
-      where: { userId: session!.userId },
-    });
-    if (profile) filters.customerId = profile.id;
-  } else if (session!.role === "TECHNICIAN") {
-    filters.technicianId = session!.userId;
-  }
-
+  const filters: Parameters<typeof listRequests>[1] = {};
   const status = searchParams.get("status");
   const priority = searchParams.get("priority");
+  if ((status && !Object.values(RequestStatus).includes(status as RequestStatus)) ||
+      (priority && !Object.values(RequestPriority).includes(priority as RequestPriority))) {
+    return apiError("فیلتر نامعتبر است.");
+  }
   if (status) filters.status = status as RequestStatus;
-  if (priority) filters.priority = priority;
+  if (priority) filters.priority = priority as RequestPriority;
 
-  const requests = await listRequests(filters);
+  const requests = await listRequests(session!, filters);
   return apiSuccess(requests);
 }
 
@@ -80,7 +74,6 @@ export async function POST(request: NextRequest) {
     );
     return apiSuccess(req, 201);
   } catch (e) {
-    return apiError(e instanceof Error ? e.message : "خطا در ثبت درخواست", 400);
+    return apiError("خطا در ثبت درخواست", 400);
   }
 }
-

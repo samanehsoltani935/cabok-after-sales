@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { JwtPayload } from "@/lib/auth/jwt";
+import type { UserRole } from "@prisma/client";
+import type { JwtPayload } from "@/lib/auth/jwt";
 
 export function zodFirstError(error: ZodError): string {
   return error.issues[0]?.message || "داده نامعتبر";
@@ -22,7 +23,7 @@ export function forbidden(message = "شما مجوز انجام این عملی�
   return apiError(message, 403);
 }
 
-export function requireRole(user: JwtPayload | null, roles: string[]) {
+export function requireRole(user: JwtPayload | null, roles: UserRole[]) {
   if (!user) return unauthorized();
   if (!roles.includes(user.role)) return forbidden();
   return null;

@@ -1,9 +1,7 @@
-import { NextRequest } from "next/server";
-import { verifyToken } from "@/lib/auth/jwt";
-import { AUTH_COOKIE } from "@/lib/auth/session";
+import type { NextRequest } from "next/server";
+import { resolveSession } from "./session";
+import { AUTH_COOKIE } from "./policy";
 
-export async function getApiSession(request: NextRequest) {
-  const token = request.cookies.get(AUTH_COOKIE)?.value;
-  if (!token) return null;
-  return verifyToken(token);
+export function getApiSession(request: NextRequest) {
+  return resolveSession(request.cookies.get(AUTH_COOKIE)?.value);
 }

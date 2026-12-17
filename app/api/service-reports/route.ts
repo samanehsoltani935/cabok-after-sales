@@ -1,4 +1,4 @@
-﻿export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { NextRequest } from "next/server";
 import { apiError, apiSuccess, requireRole, zodFirstError } from "@/lib/api/helpers";
@@ -10,12 +10,15 @@ import { RequestStatus } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   const session = await getApiSession(request);
-  const denied = requireRole(session, ["TECHNICIAN", "MANAGER", "SUPPORT"]);
+  const denied = requireRole(session, ["TECHNICIAN", "MANAGER"]);
   if (denied) return denied;
 
   const reports = await prisma.serviceReport.findMany({
+    where: session!.role === "TECHNICIAN"
+      ? { technicianId: session!.userId, request: { assignedTechnicianId: session!.userId } }
+      : undefined,
     include: {
-      request: { include: { device: true, customer: true } },
+      request: { include: { device: true, customer: { select: { clinicName: true } } } },
       technician: { select: { fullName: true } },
       usedSpareParts: { include: { sparePart: true } },
     },
@@ -46,7 +49,6 @@ export async function POST(request: NextRequest) {
     });
     return apiSuccess(report, 201);
   } catch (e) {
-    return apiError(e instanceof Error ? e.message : "خطا", 400);
+    return apiError("ثبت گزارش مجاز یا ممکن نیست.", 400);
   }
 }
-

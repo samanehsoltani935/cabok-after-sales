@@ -72,7 +72,7 @@ export default async function ManagerDashboardPage() {
       include: {
         customer: {
           include: {
-            user: true,
+            user: { select: { fullName: true } },
           },
         },
         device: true,

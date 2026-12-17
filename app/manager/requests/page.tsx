@@ -28,11 +28,11 @@ export default async function ManagerRequestsPage() {
         include: {
           customer: {
             include: {
-              user: true,
+              user: { select: { fullName: true } },
             },
           },
           device: true,
-          assignedTechnician: true,
+          assignedTechnician: { select: { id: true, fullName: true } },
         },
       }),
 

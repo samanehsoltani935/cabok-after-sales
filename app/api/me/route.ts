@@ -1,89 +1,36 @@
-﻿import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { getSession, createSession } from "@/lib/auth/session";
+import { authResponse, authFailure, invalidInput } from "@/lib/api/auth";
+import { profileSchema } from "@/lib/validations/schemas";
+import { saveProfile } from "@/lib/services/auth.service";
 import { prisma } from "@/lib/db/prisma";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function readSimpleToken(token: string) {
-  try {
-    const decoded = Buffer.from(token, "base64").toString("utf-8");
-    return JSON.parse(decoded) as {
-      userId?: string;
-      createdAt?: number;
-    };
-  } catch {
-    return null;
-  }
-}
 
 export async function GET() {
   try {
-    if (!process.env.DATABASE_URL) {
-      return NextResponse.json(
-        {
-          authenticated: false,
-          user: null,
-          message: "DATABASE_URL در سرور تنظیم نشده است.",
-        },
-        { status: 500 }
-      );
-    }
-
-    const token = cookies().get("cabok_session")?.value;
-
-    if (!token) {
-      return NextResponse.json({
-        authenticated: false,
-        user: null,
-      });
-    }
-
-    const payload = readSimpleToken(token);
-
-    if (!payload?.userId) {
-      return NextResponse.json({
-        authenticated: false,
-        user: null,
-      });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: {
-        id: payload.userId,
-      },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        phone: true,
-        role: true,
-        isActive: true,
-        createdAt: true,
-      },
-    });
-
-    if (!user) {
-      return NextResponse.json({
-        authenticated: false,
-        user: null,
-      });
-    }
-
-    return NextResponse.json({
-      authenticated: true,
-      user,
-    });
+    const session = await getSession();
+    if (!session) return authResponse({ authenticated: false, user: null }, 401);
+    const profile = session.role === "CUSTOMER" ? await prisma.customerProfile.findUnique({
+      where: { userId: session.userId },
+      select: { clinicName: true, clinicAddress: true },
+    }) : null;
+    return authResponse({ authenticated: true, user: session.user, profile });
   } catch (error) {
-    console.error("ME_API_ERROR:", error);
+    return authFailure(error);
+  }
+}
 
-    return NextResponse.json(
-      {
-        authenticated: false,
-        user: null,
-        message: "خطا در دریافت اطلاعات کاربر.",
-      },
-      { status: 500 }
-    );
+export async function PATCH(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) return authResponse({ message: "ابتدا وارد شوید." }, 401);
+    if (session.role !== "CUSTOMER") return authResponse({ message: "دسترسی غیرمجاز است." }, 403);
+    const parsed = profileSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return invalidInput(parsed.error);
+    const { updatedAt } = await saveProfile(session.userId, parsed.data);
+    await createSession({ userId: session.userId, role: session.role, version: updatedAt.getTime() });
+    return authResponse({ message: "پروفایل ذخیره شد." });
+  } catch (error) {
+    return authFailure(error);
   }
 }

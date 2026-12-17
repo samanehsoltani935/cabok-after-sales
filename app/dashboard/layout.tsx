@@ -1,4 +1,5 @@
-﻿import Link from "next/link";
+import { LogoutButton } from "@/components/panel/LogoutButton";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
@@ -6,8 +7,8 @@ import { cn } from "@/lib/utils";
 const menuItems = [
   { href: "/dashboard", label: "داشبورد" },
   { href: "/dashboard/profile", label: "پروفایل" },
-  { href: "/dashboard/devices", label: "دستگاه‌ها" },
-  { href: "/dashboard/requests", label: "درخواست‌ها" },
+  { href: "/customer/devices", label: "دستگاه‌ها" },
+  { href: "/customer/requests", label: "درخواست‌ها" },
 ];
 
 export default async function DashboardLayout({
@@ -17,7 +18,7 @@ export default async function DashboardLayout({
 }) {
   const session = await getSession();
 
-  if (!session) {
+  if (session?.role !== "CUSTOMER") {
     redirect("/login");
   }
 
@@ -59,6 +60,7 @@ export default async function DashboardLayout({
               >
                 بازگشت به سایت
               </Link>
+              <LogoutButton />
             </div>
           </div>
         </aside>

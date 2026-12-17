@@ -1,4 +1,4 @@
-﻿export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { NextRequest } from "next/server";
 import { apiError, apiSuccess, requireRole, zodFirstError } from "@/lib/api/helpers";
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const session = await getApiSession(request);
-  const denied = requireRole(session, ["MANAGER", "SUPPORT"]);
+  const denied = requireRole(session, ["MANAGER"]);
   if (denied) return denied;
 
   const body = await request.json();
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const session = await getApiSession(request);
-  const denied = requireRole(session, ["MANAGER", "SUPPORT"]);
+  const denied = requireRole(session, ["MANAGER"]);
   if (denied) return denied;
 
   const body = await request.json();
@@ -71,4 +71,3 @@ export async function DELETE(request: NextRequest) {
   await prisma.sparePart.delete({ where: { id } });
   return apiSuccess({ deleted: true });
 }
-

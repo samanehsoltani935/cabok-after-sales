@@ -29,6 +29,6 @@ export async function PUT(
     );
     return apiSuccess(updated);
   } catch (e) {
-    return apiError(e instanceof Error ? e.message : "خطا", 400);
+    return apiError("ارجاع درخواست ممکن نیست.", 400);
   }
 }

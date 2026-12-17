@@ -1,4 +1,5 @@
-﻿import { NextRequest } from "next/server";
+import { requestScope } from "@/lib/auth/request-access";
+import { NextRequest } from "next/server";
 import { apiError, apiSuccess, requireRole } from "@/lib/api/helpers";
 import { getApiSession } from "@/lib/auth/api-session";
 import { saveUploadedFile } from "@/lib/services/upload.service";
@@ -18,17 +19,31 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   const formData = await request.formData();
-  const file = formData.get("file") as File | null;
-  const requestId = formData.get("requestId") as string | null;
-  const serviceReportId = formData.get("serviceReportId") as string | null;
+  const file = formData.get("file");
+  const requestId = formData.get("requestId");
+  const serviceReportId = formData.get("serviceReportId");
 
-  if (!file) return apiError("فایل الزامی است");
+  if (!file || typeof file === "string" || !file.size || file.size > 10 * 1024 * 1024) {
+    return apiError("فایل معتبر تا حجم ۱۰ مگابایت انتخاب کنید.");
+  }
+  if ((!requestId && !serviceReportId) || (requestId !== null && typeof requestId !== "string") ||
+      (serviceReportId !== null && typeof serviceReportId !== "string")) {
+    return apiError("شناسه درخواست معتبر نیست.");
+  }
+  const target = await prisma.serviceRequest.findFirst({
+    where: {
+      ...requestScope(session!), id: requestId || undefined,
+      serviceReports: serviceReportId ? { some: { id: serviceReportId } } : undefined,
+    },
+    select: { id: true },
+  });
+  if (!target) return apiError("درخواست یافت نشد.", 404);
 
   try {
-    const saved = await saveUploadedFile(file, "attachments");
+    const saved = await saveUploadedFile(file);
     const attachment = await prisma.attachment.create({
       data: {
-        requestId: requestId || undefined,
+        requestId: target.id,
         serviceReportId: serviceReportId || undefined,
         uploadedById: session!.userId,
         fileName: saved.fileName,
@@ -38,6 +53,6 @@ export async function POST(request: NextRequest) {
     });
     return apiSuccess(attachment, 201);
   } catch (e) {
-    return apiError(e instanceof Error ? e.message : "خطا در آپلود", 500);
+    return apiError("خطا در آپلود", 500);
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { registerSchema } from "@/lib/validations/schemas";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -15,7 +16,6 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
 
     const formData = new FormData(e.currentTarget);
 
@@ -31,11 +31,17 @@ export default function RegisterPage() {
       password: String(formData.get("password") || ""),
     };
 
+    const parsed = registerSchema.safeParse(body);
+    if (!parsed.success) return toast(parsed.error.issues[0].message, "error");
+    if (formData.get("confirmPassword") !== body.password) {
+      return toast("تکرار رمز عبور مطابقت ندارد.", "error");
+    }
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(parsed.data),
       });
 
       const json = await res.json();
@@ -67,7 +73,7 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <Input id="fullName" name="fullName" label="نام و نام خانوادگی" required />
             <Input id="clinicName" name="clinicName" label="نام کلینیک" required />
             <Input id="email" name="email" type="email" label="ایمیل" dir="ltr" required />
@@ -78,7 +84,8 @@ export default function RegisterPage() {
               name="nationalCodeOrCompanyId"
               label="کد ملی / شناسه شرکت"
             />
-            <Input id="password" name="password" type="password" label="رمز عبور" required />
+            <Input id="password" name="password" type="password" autoComplete="new-password" label="رمز عبور (حداقل ۸ نویسه)" required />
+            <Input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" label="تکرار رمز عبور" required />
             <Button type="submit" loading={loading} className="w-full">
               ثبت‌نام
             </Button>

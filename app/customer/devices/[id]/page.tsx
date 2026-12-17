@@ -16,7 +16,7 @@ export default async function DeviceDetailPage({
   params: { id: string };
 }) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (session?.role !== "CUSTOMER") redirect("/login");
 
   const device = await prisma.device.findUnique({
     where: { id: params.id },
@@ -28,7 +28,6 @@ export default async function DeviceDetailPage({
 
   if (!device) notFound();
   if (
-    session.role === "CUSTOMER" &&
     device.customer.userId !== session.userId
   ) {
     redirect("/customer/devices");

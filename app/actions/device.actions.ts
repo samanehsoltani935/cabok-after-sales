@@ -42,7 +42,7 @@ export async function addDeviceAction(formData: FormData) {
   } catch (e) {
     return {
       success: false,
-      error: e instanceof Error ? e.message : "خطا در ثبت دستگاه",
+      error: "خطا در ثبت دستگاه",
     };
   }
 }

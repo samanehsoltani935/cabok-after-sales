@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth/session";
+import { getSession, publicUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { redirect } from "next/navigation";
 import { USER_ROLE_LABELS } from "@/lib/constants/labels";
@@ -6,10 +6,10 @@ import { UserRoleToggle } from "@/components/manager/UserRoleToggle";
 
 export default async function ManagerUsersPage() {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (session?.role !== "MANAGER") redirect("/login");
 
   const users = await prisma.user.findMany({
-    include: { customerProfile: true, technicianProfile: true },
+    select: { ...publicUser, isActive: true },
     orderBy: { createdAt: "desc" },
   });
 
@@ -17,7 +17,7 @@ export default async function ManagerUsersPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-lg font-bold text-gray-900">مدیریت کاربران</h1>
-        <p className="text-sm text-gray-500 mt-1">فعال/غیرفعال کردن و تغییر نقش کاربران</p>
+        <p className="text-sm text-gray-500 mt-1">مشاهده نقش و فعال یا غیرفعال کردن کاربران</p>
       </div>
 
       <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-x-auto">
@@ -47,7 +47,7 @@ export default async function ManagerUsersPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <UserRoleToggle userId={u.id} isActive={u.isActive} role={u.role} />
+                  {u.id !== session.userId && <UserRoleToggle userId={u.id} isActive={u.isActive} role={u.role} />}
                 </td>
               </tr>
             ))}

@@ -26,6 +26,8 @@ export function UserRoleToggle({
     if (json.success) {
       toast(isActive ? "کاربر غیرفعال شد" : "کاربر فعال شد", "success");
       router.refresh();
+    } else {
+      toast(json.error || "تغییر وضعیت حساب انجام نشد.", "error");
     }
   }
 

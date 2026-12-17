@@ -27,7 +27,7 @@ export default async function CustomerDevicesPage() {
   });
 
   if (!profile) {
-    redirect("/register");
+    redirect("/dashboard/profile");
   }
 
   const devices = await prisma.device.findMany({

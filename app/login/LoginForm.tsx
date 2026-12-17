@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { loginSchema } from "@/lib/validations/schemas";
+import { canVisit, getDashboardPath } from "@/lib/auth/policy";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -9,20 +11,21 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 
 export default function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
 
     const formData = new FormData(e.currentTarget);
 
     const identifier = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
 
+    const parsed = loginSchema.safeParse({ identifier, password });
+    if (!parsed.success) return toast(parsed.error.issues[0].message, "error");
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -30,10 +33,7 @@ export default function LoginForm() {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({
-          identifier,
-          password,
-        }),
+        body: JSON.stringify(parsed.data),
       });
 
       const json = await res.json();
@@ -45,29 +45,10 @@ export default function LoginForm() {
 
       toast(json.message || "ورود با موفقیت انجام شد", "success");
 
-      const user = json.user || json.data?.user;
-      const role = user?.role;
-
-      const redirectFromUrl = searchParams.get("redirect");
-      const redirectFromApi = json.redirectTo || json.data?.redirectTo;
-
-      let redirectTo = redirectFromUrl || redirectFromApi;
-
-      if (!redirectTo) {
-        if (role === "CUSTOMER") {
-          redirectTo = "/customer/dashboard";
-        } else if (role === "MANAGER") {
-          redirectTo = "/manager/dashboard";
-        } else if (role === "TECHNICIAN") {
-          redirectTo = "/technician/requests";
-        } else if (role === "SUPPORT") {
-          redirectTo = "/manager/dashboard";
-        } else {
-          redirectTo = "/customer/dashboard";
-        }
-      }
-
-      window.location.href = redirectTo;
+      const role = json.user.role;
+      const path = searchParams.get("redirect") || "";
+      const safe = /^\/[a-zA-Z0-9_/-]+$/.test(path) && canVisit(role, path);
+      window.location.replace(safe ? path : getDashboardPath(role));
     } catch {
       toast("خطا در ارتباط با سرور", "error");
     } finally {
@@ -92,12 +73,13 @@ export default function LoginForm() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <Input
               id="email"
               name="email"
-              type="email"
-              label="ایمیل"
+              type="text"
+              autoComplete="username"
+              label="ایمیل یا شماره تماس"
               placeholder="email@example.com"
               dir="ltr"
               required
@@ -107,6 +89,7 @@ export default function LoginForm() {
               id="password"
               name="password"
               type="password"
+              autoComplete="current-password"
               label="رمز عبور"
               required
             />

@@ -38,7 +38,7 @@ export async function getDeviceById(id: string) {
   return prisma.device.findUnique({
     where: { id },
     include: {
-      customer: { include: { user: true } },
+      customer: { select: { clinicName: true, user: { select: { fullName: true } } } },
       requests: {
         orderBy: { createdAt: "desc" },
         include: { statusHistory: { orderBy: { createdAt: "desc" }, take: 5 } },

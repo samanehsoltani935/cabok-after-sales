@@ -6,7 +6,7 @@ import { calculateWarrantyStatus } from "@/lib/domain/warranty";
 
 export default async function ManagerDevicesPage() {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (session?.role !== "MANAGER") redirect("/login");
 
   const devices = await prisma.device.findMany({
     include: { customer: true },

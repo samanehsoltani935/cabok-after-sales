@@ -1,6 +1,9 @@
+import { requestScope } from "@/lib/auth/request-access";
+import type { JwtPayload } from "@/lib/auth/jwt";
 import {
   NotificationType,
   RequestStatus,
+  RequestPriority,
   UserRole,
 } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -17,6 +20,11 @@ export async function createServiceRequest(
   userId: string,
   input: ServiceRequestInput
 ) {
+  const device = await prisma.device.findFirst({
+    where: { id: input.deviceId, customerId: customerProfileId, customer: { userId } },
+    select: { id: true },
+  });
+  if (!device) throw new Error("دستگاه یافت نشد");
   const trackingCode = generateTrackingCode();
   const slaDueAt = defaultSlaDue(input.priority);
 
@@ -55,12 +63,14 @@ export async function createServiceRequest(
 
 export async function changeRequestStatus(
   requestId: string,
-  changedById: string,
+  actor: JwtPayload,
   newStatus: RequestStatus,
   note?: string
 ) {
+  const changedById = actor.userId;
+  const assignedTechnicianId = actor.role === "TECHNICIAN" ? actor.userId : undefined;
   const request = await prisma.serviceRequest.findUnique({
-    where: { id: requestId },
+    where: { id: requestId, assignedTechnicianId },
     include: { customer: true },
   });
   if (!request) throw new Error("درخواست یافت نشد");
@@ -69,7 +79,7 @@ export async function changeRequestStatus(
 
   const updated = await prisma.$transaction(async (tx) => {
     const req = await tx.serviceRequest.update({
-      where: { id: requestId },
+      where: { id: requestId, assignedTechnicianId },
       data: { status: newStatus },
     });
 
@@ -87,7 +97,7 @@ export async function changeRequestStatus(
   });
 
   const customerUser = await prisma.user.findUnique({
-    where: { id: request.customer.userId },
+    where: { id: request.customer.userId }, select: { id: true },
   });
 
   if (customerUser) {
@@ -116,6 +126,10 @@ export async function assignTechnician(
   technicianId: string,
   managerId: string
 ) {
+  const technician = await prisma.user.findFirst({
+    where: { id: technicianId, role: "TECHNICIAN", isActive: true }, select: { id: true },
+  });
+  if (!technician) throw new Error("تکنسین معتبر نیست");
   const request = await prisma.serviceRequest.findUnique({
     where: { id: requestId },
     include: { customer: true },
@@ -145,7 +159,7 @@ export async function assignTechnician(
   });
 
   const customerUser = await prisma.user.findUnique({
-    where: { id: request.customer.userId },
+    where: { id: request.customer.userId }, select: { id: true },
   });
 
   await createNotification({
@@ -171,13 +185,13 @@ export async function assignTechnician(
   return updated;
 }
 
-export async function getRequestById(id: string) {
-  return prisma.serviceRequest.findUnique({
-    where: { id },
+export async function getRequestById(id: string, actor: JwtPayload) {
+  const request = await prisma.serviceRequest.findFirst({
+    where: { id, ...requestScope(actor) },
     include: {
       device: true,
-      customer: { include: { user: true } },
-      assignedTechnician: true,
+      customer: { select: { userId: true, clinicName: true, user: { select: { fullName: true } } } },
+      assignedTechnician: { select: { id: true, fullName: true } },
       statusHistory: {
         orderBy: { createdAt: "desc" },
         include: { changedBy: { select: { fullName: true, role: true } } },
@@ -196,22 +210,23 @@ export async function getRequestById(id: string) {
       },
     },
   });
+  if (request && actor.role === "CUSTOMER") {
+    for (const report of request.serviceReports) report.technicalNotes = null;
+  }
+  return request;
 }
 
-export async function listRequests(filters: {
-  customerId?: string;
-  technicianId?: string;
+export async function listRequests(actor: JwtPayload, filters: {
   status?: RequestStatus;
-  priority?: string;
+  priority?: RequestPriority;
   from?: Date;
   to?: Date;
 }) {
   return prisma.serviceRequest.findMany({
     where: {
-      customerId: filters.customerId,
-      assignedTechnicianId: filters.technicianId,
+      ...requestScope(actor),
       status: filters.status,
-      priority: filters.priority as never,
+      priority: filters.priority,
       createdAt: {
         gte: filters.from,
         lte: filters.to,
@@ -219,7 +234,7 @@ export async function listRequests(filters: {
     },
     include: {
       device: true,
-      customer: true,
+      customer: { select: { clinicName: true } },
       assignedTechnician: { select: { fullName: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -237,6 +252,11 @@ export async function createServiceReport(
   }
 ) {
   return prisma.$transaction(async (tx) => {
+    const request = await tx.serviceRequest.findUnique({
+      where: { id: data.requestId, assignedTechnicianId: technicianId },
+      include: { customer: true },
+    });
+    if (!request) throw new Error("درخواست یافت نشد");
     const report = await tx.serviceReport.create({
       data: {
         requestId: data.requestId,
@@ -264,13 +284,8 @@ export async function createServiceReport(
       }
     }
 
-    const request = await tx.serviceRequest.findUnique({
-      where: { id: data.requestId },
-      include: { customer: true },
-    });
-
     await tx.serviceRequest.update({
-      where: { id: data.requestId },
+      where: { id: data.requestId, assignedTechnicianId: technicianId },
       data: { status: RequestStatus.COMPLETED },
     });
 
@@ -286,7 +301,7 @@ export async function createServiceReport(
 
     if (request) {
       const customerUser = await tx.user.findUnique({
-        where: { id: request.customer.userId },
+        where: { id: request.customer.userId }, select: { id: true },
       });
       if (customerUser) {
         await tx.notification.create({
@@ -301,7 +316,8 @@ export async function createServiceReport(
       }
 
       const managers = await tx.user.findMany({
-        where: { role: { in: [UserRole.MANAGER, UserRole.SUPPORT] } },
+        where: { role: { in: [UserRole.MANAGER, UserRole.SUPPORT] }, isActive: true },
+        select: { id: true },
       });
       for (const m of managers) {
         await tx.notification.create({

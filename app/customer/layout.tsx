@@ -2,6 +2,6 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const dynamicParams = true;
 
-import PanelLayout from "@/components/panel/PanelLayout";
+import { panelFor } from "@/components/panel/PanelLayout";
 
-export default PanelLayout;
+export default panelFor("CUSTOMER");

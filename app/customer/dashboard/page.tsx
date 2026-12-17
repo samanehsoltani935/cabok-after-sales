@@ -21,6 +21,8 @@ export default async function CustomerDashboardPage() {
     where: { userId: session.userId },
   });
 
+  if (!profile) redirect("/dashboard/profile");
+
   const [deviceCount, requestCount, activeRequests] = await Promise.all([
     profile
       ? prisma.device.count({

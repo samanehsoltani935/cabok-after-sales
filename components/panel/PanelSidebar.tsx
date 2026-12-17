@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { LogoutButton } from "./LogoutButton";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -12,10 +13,8 @@ import {
   Package,
   Bell,
   BarChart3,
-  LogOut,
   Wrench,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 
 type MenuItem = {
   href: string;
@@ -32,6 +31,7 @@ const menus: Record<string, { title: string; items: MenuItem[] }> = {
         label: "داشبورد",
         icon: <LayoutDashboard size={16} />,
       },
+      { href: "/dashboard/profile", label: "پروفایل کلینیک", icon: <Users size={16} /> },
       {
         href: "/customer/devices",
         label: "دستگاه‌های من",
@@ -127,14 +127,7 @@ export function PanelSidebar({
   userName: string;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const menu = menus[role] || menus.CUSTOMER;
-
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }
 
   return (
     <aside className="lg:col-span-3 xl:col-span-2">
@@ -179,15 +172,7 @@ export function PanelSidebar({
             بازگشت به سایت
           </Link>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-center text-red-500 hover:bg-red-50"
-            onClick={handleLogout}
-          >
-            <LogOut size={16} />
-            خروج
-          </Button>
+          <LogoutButton />
         </div>
       </div>
     </aside>

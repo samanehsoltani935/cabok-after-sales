@@ -33,7 +33,7 @@ export default async function TechnicianRequestsPage() {
         include: {
           customer: {
             include: {
-              user: true,
+              user: { select: { fullName: true } },
             },
           },
           device: true,

@@ -25,12 +25,12 @@ export async function PUT(
   try {
     const updated = await changeRequestStatus(
       params.id,
-      session!.userId,
+      session!,
       parsed.data.status as RequestStatus,
       parsed.data.note
     );
     return apiSuccess(updated);
   } catch (e) {
-    return apiError(e instanceof Error ? e.message : "خطا", 400);
+    return apiError("تغییر وضعیت مجاز یا ممکن نیست.", 400);
   }
 }

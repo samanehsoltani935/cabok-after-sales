@@ -9,11 +9,11 @@ export interface NotificationChannel {
 
 class MockNotificationChannel implements NotificationChannel {
   async sendSms(phone: string, message: string) {
-    console.log(`[SMS Mock] to ${phone}: ${message}`);
+    // Never log recipient details or message bodies.
   }
 
   async sendPush(userId: string, title: string, body: string) {
-    console.log(`[Push Mock] to ${userId}: ${title} — ${body}`);
+    // Never log recipient details or message bodies.
   }
 }
 
@@ -40,7 +40,7 @@ export async function createNotification(input: CreateNotificationInput) {
     },
   });
 
-  const user = await prisma.user.findUnique({ where: { id: input.userId } });
+  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { phone: true } });
 
   if (input.sendSms && user?.phone) {
     await channel.sendSms(user.phone, `${input.title}: ${input.body}`);
@@ -58,6 +58,7 @@ export async function notifyManagers(
   requestId?: string
 ) {
   const managers = await prisma.user.findMany({
+    select: { id: true },
     where: { role: { in: ["MANAGER", "SUPPORT"] }, isActive: true },
   });
 

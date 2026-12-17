@@ -1,71 +1,43 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { verifyToken } from "@/lib/auth/jwt";
-import { AUTH_COOKIE } from "@/lib/auth/session";
-
-const publicPaths = ["/", "/login", "/register", "/contact", "/services"];
-const authPaths = ["/login", "/register"];
-
-const roleRoutes: Record<string, string[]> = {
-  CUSTOMER: ["/customer", "/dashboard"],
-  TECHNICIAN: ["/technician"],
-  MANAGER: ["/manager"],
-  SUPPORT: ["/manager"],
-};
+import { AUTH_COOKIE, canVisit, getDashboardPath } from "@/lib/auth/policy";
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  const isPublic =
-    publicPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
-    pathname.startsWith("/api/auth") ||
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/uploads") ||
-    pathname.startsWith("/images");
-
-  const token = request.cookies.get(AUTH_COOKIE)?.value;
-  const session = token ? await verifyToken(token) : null;
-
-  if (authPaths.some((p) => pathname.startsWith(p)) && session) {
-    const dest =
-      session.role === "MANAGER" || session.role === "SUPPORT"
-        ? "/manager/dashboard"
-        : session.role === "TECHNICIAN"
-          ? "/technician/requests"
-          : "/customer/dashboard";
-    return NextResponse.redirect(new URL(dest, request.url));
-  }
-
-  const protectedPrefixes = ["/customer", "/technician", "/manager", "/dashboard"];
-  const isProtected = protectedPrefixes.some((p) => pathname.startsWith(p));
-
-  if (isProtected && !session) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  if (session && isProtected) {
-    const allowedPrefixes = roleRoutes[session.role] || [];
-    const hasAccess = allowedPrefixes.some((p) => pathname.startsWith(p));
-    if (!hasAccess && !pathname.startsWith("/dashboard")) {
-      return NextResponse.redirect(new URL("/login", request.url));
+  const path = request.nextUrl.pathname;
+  if (path.startsWith("/uploads/")) {
+    if (!/^\/uploads\/attachments\/[\w-]+(?:\.[a-zA-Z0-9]+)?$/.test(path)) {
+      return new NextResponse(null, { status: 404 });
     }
+    const target = request.nextUrl.clone();
+    target.pathname = path.replace("/uploads/", "/api/");
+    return NextResponse.rewrite(target);
   }
-
-  if (pathname === "/dashboard" && session) {
-    const dest =
-      session.role === "MANAGER" || session.role === "SUPPORT"
-        ? "/manager/dashboard"
-        : session.role === "TECHNICIAN"
-          ? "/technician/requests"
-          : "/customer/dashboard";
-    return NextResponse.redirect(new URL(dest, request.url));
+  if (path.startsWith("/api/")) {
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      const origin = request.headers.get("origin");
+      const site = request.headers.get("sec-fetch-site");
+      if ((site && site !== "same-origin" && site !== "none") ||
+          (origin && origin !== request.nextUrl.protocol + "//" + request.headers.get("host"))) {
+        return NextResponse.json({ message: "مبدأ درخواست معتبر نیست." }, { status: 403 });
+      }
+    }
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
-
+  const token = request.cookies.get(AUTH_COOKIE)?.value;
+  const session = token && await verifyToken(token);
+  if (!session) {
+    const login = new URL("/login", request.url);
+    login.searchParams.set("redirect", path);
+    return NextResponse.redirect(login);
+  }
+  if (path === "/dashboard" || !canVisit(session.role, path)) {
+    return NextResponse.redirect(new URL(getDashboardPath(session.role), request.url));
+  }
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/api/:path*", "/uploads/:path*", "/customer/:path*", "/technician/:path*", "/manager/:path*", "/dashboard/:path*"],
 };
