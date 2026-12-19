@@ -1,12 +1,13 @@
+import { authorized, parse } from "@/lib/api/requests";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { NextRequest } from "next/server";
-import { apiError, apiSuccess, requireRole, zodFirstError } from "@/lib/api/helpers";
+import { apiSuccess, requireRole } from "@/lib/api/helpers";
 import { getApiSession } from "@/lib/auth/api-session";
 import { serviceReportSchema } from "@/lib/validations/schemas";
-import { createServiceReport } from "@/lib/services/request.service";
+import { updateRequest } from "@/lib/services/request.service";
 import { prisma } from "@/lib/db/prisma";
-import { RequestStatus } from "@prisma/client";
+
 
 export async function GET(request: NextRequest) {
   const session = await getApiSession(request);
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
       ? { technicianId: session!.userId, request: { assignedTechnicianId: session!.userId } }
       : undefined,
     include: {
-      request: { include: { device: true, customer: { select: { clinicName: true } } } },
+      request: { select: { id: true, trackingCode: true, device: { select: { model: true, serialNumber: true } }, customer: { select: { clinicName: true } } } },
       technician: { select: { fullName: true } },
       usedSpareParts: { include: { sparePart: true } },
     },
@@ -29,26 +30,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getApiSession(request);
-  const denied = requireRole(session, ["TECHNICIAN"]);
-  if (denied) return denied;
-
-  const body = await request.json();
-  const parsed = serviceReportSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError(zodFirstError(parsed.error));
-  }
-
-  try {
-    const report = await createServiceReport(session!.userId, {
-      requestId: parsed.data.requestId,
-      actionsDone: parsed.data.actionsDone,
-      technicalNotes: parsed.data.technicalNotes,
-      finalStatus: parsed.data.finalStatus as RequestStatus,
-      spareParts: parsed.data.spareParts,
-    });
-    return apiSuccess(report, 201);
-  } catch (e) {
-    return apiError("ثبت گزارش مجاز یا ممکن نیست.", 400);
-  }
+  return authorized(request, ["TECHNICIAN"], async actor => {
+    const report = parse(serviceReportSchema, await request.json().catch(() => null));
+    return apiSuccess(await updateRequest(report.requestId, actor, { kind: "report", report }), 201);
+  });
 }

@@ -2,22 +2,23 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 import type { Metadata } from "next";
-import { Roboto, Vazirmatn } from "next/font/google";
+import localFont from "next/font/local";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import FloatingSupport from "@/components/site/FloatingSupport";
 import { ToastProvider } from "@/components/ui/Toast";
 import "./globals.css";
 
-const roboto = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
+const roboto = localFont({
+  src: "./fonts/roboto/files/roboto-latin-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-roboto",
   display: "swap",
 });
 
-const vazirmatn = Vazirmatn({
-  subsets: ["arabic"],
+const vazirmatn = localFont({
+  src: "./fonts/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-vazirmatn",
   display: "swap",
 });

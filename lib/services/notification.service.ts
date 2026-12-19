@@ -1,79 +1,18 @@
-import { NotificationType } from "@prisma/client";
-import { prisma } from "@/lib/db/prisma";
+import type { NotificationType, Prisma } from "@prisma/client";
 
-/** Mock notification channels — replace with SMS/Firebase later */
-export interface NotificationChannel {
-  sendSms(phone: string, message: string): Promise<void>;
-  sendPush(userId: string, title: string, body: string): Promise<void>;
-}
-
-class MockNotificationChannel implements NotificationChannel {
-  async sendSms(phone: string, message: string) {
-    // Never log recipient details or message bodies.
-  }
-
-  async sendPush(userId: string, title: string, body: string) {
-    // Never log recipient details or message bodies.
-  }
-}
-
-const channel = new MockNotificationChannel();
-
-export type CreateNotificationInput = {
-  userId: string;
-  requestId?: string;
-  title: string;
-  body: string;
-  type?: NotificationType;
-  sendSms?: boolean;
-  sendPush?: boolean;
-};
-
-export async function createNotification(input: CreateNotificationInput) {
-  const notification = await prisma.notification.create({
-    data: {
-      userId: input.userId,
-      requestId: input.requestId,
-      title: input.title,
-      body: input.body,
-      type: input.type ?? NotificationType.SYSTEM,
-    },
-  });
-
-  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { phone: true } });
-
-  if (input.sendSms && user?.phone) {
-    await channel.sendSms(user.phone, `${input.title}: ${input.body}`);
-  }
-  if (input.sendPush) {
-    await channel.sendPush(input.userId, input.title, input.body);
-  }
-
-  return notification;
-}
-
-export async function notifyManagers(
-  title: string,
-  body: string,
-  requestId?: string
-) {
-  const managers = await prisma.user.findMany({
+export async function notifyRequest(tx: Prisma.TransactionClient,
+  request: { id: string; trackingCode: string; customer: { userId: string }; assignedTechnicianId: string | null },
+  title: string, type: NotificationType = "STATUS_CHANGE", previous?: string | null) {
+  const people = [request.customer.userId, request.assignedTechnicianId, previous]
+    .filter((id): id is string => !!id);
+  const recipients = await tx.user.findMany({
+    where: { isActive: true, OR: [{ id: { in: people } }, { role: { in: ["MANAGER", "SUPPORT"] } }] },
     select: { id: true },
-    where: { role: { in: ["MANAGER", "SUPPORT"] }, isActive: true },
   });
-
-  await Promise.all(
-    managers.map((m) =>
-      createNotification({
-        userId: m.id,
-        requestId,
-        title,
-        body,
-        type: NotificationType.STATUS_CHANGE,
-        sendPush: true,
-      })
-    )
-  );
+  await tx.notification.createMany({
+    data: recipients.map(({ id }) => ({
+      userId: id, requestId: request.id, title, type,
+      body: request.trackingCode + " · " + title,
+    })),
+  });
 }
-
-export { channel as notificationChannel };

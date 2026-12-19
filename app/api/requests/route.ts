@@ -1,79 +1,56 @@
+import type { NextRequest } from "next/server";
+import { apiError, apiSuccess } from "@/lib/api/helpers";
+import { authorized, parse, RequestError } from "@/lib/api/requests";
+import { serviceRequestSchema } from "@/lib/validations/schemas";
+import { filtersSchema } from "@/lib/validations/request-filters";
+import { createServiceRequest, getRequestById, listRequests, type DocumentInput } from "@/lib/services/request.service";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-import { NextRequest } from "next/server";
-import {
-  apiError,
-  apiSuccess,
-  requireRole,
-  zodFirstError,
-} from "@/lib/api/helpers";
-import { getApiSession } from "@/lib/auth/api-session";
-import { prisma } from "@/lib/db/prisma";
-import { serviceRequestSchema } from "@/lib/validations/schemas";
-import {
-  createServiceRequest,
-  getRequestById,
-  listRequests,
-} from "@/lib/services/request.service";
-import { RequestStatus, RequestPriority } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const session = await getApiSession(request);
-  const denied = requireRole(session, [
-    "CUSTOMER",
-    "TECHNICIAN",
-    "MANAGER",
-    "SUPPORT",
-  ]);
-  if (denied) return denied;
+  return authorized(request, ["CUSTOMER", "TECHNICIAN", "MANAGER", "SUPPORT"], async actor => {
+    const params = request.nextUrl.searchParams;
+    const id = params.get("id");
+    if (id) {
+      const row = await getRequestById(id, actor);
+      return row ? apiSuccess(row) : apiError("درخواست پیدا نشد.", 404);
+    }
+    const filters = parse(filtersSchema, Object.fromEntries(Array.from(params).filter(([, value]) => value)));
+    return apiSuccess(await listRequests(actor, filters));
+  });
+}
 
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-
-  if (id) {
-    const req = await getRequestById(id, session!);
-    if (!req) return apiError("درخواست یافت نشد", 404);
-    return apiSuccess(req);
+async function documentInput(value: FormDataEntryValue | null): Promise<DocumentInput | undefined> {
+  if (!value || (typeof value !== "string" && !value.name && !value.size)) return;
+  if (typeof value === "string" || !value.size || value.size > 5 * 1024 * 1024) {
+    throw new RequestError("یک فایل تا ۵ مگابایت انتخاب کنید.");
   }
-
-  const filters: Parameters<typeof listRequests>[1] = {};
-  const status = searchParams.get("status");
-  const priority = searchParams.get("priority");
-  if ((status && !Object.values(RequestStatus).includes(status as RequestStatus)) ||
-      (priority && !Object.values(RequestPriority).includes(priority as RequestPriority))) {
-    return apiError("فیلتر نامعتبر است.");
+  const content = Buffer.from(await value.arrayBuffer());
+  const signatures: Record<string, string> = {
+    "image/png": "89504e470d0a1a0a", "image/jpeg": "ffd8ff", "application/pdf": "255044462d",
+  };
+  const signature = signatures[value.type];
+  if (!signature || content.subarray(0, 8).toString("hex").indexOf(signature) !== 0) {
+    throw new RequestError("فقط فایل معتبر PDF، PNG یا JPEG مجاز است.");
   }
-  if (status) filters.status = status as RequestStatus;
-  if (priority) filters.priority = priority as RequestPriority;
-
-  const requests = await listRequests(session!, filters);
-  return apiSuccess(requests);
+  return { fileName: value.name.slice(0, 180), fileType: value.type, content };
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getApiSession(request);
-  const denied = requireRole(session, ["CUSTOMER"]);
-  if (denied) return denied;
-
-  const body = await request.json();
-  const parsed = serviceRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError(zodFirstError(parsed.error));
-  }
-
-  const profile = await prisma.customerProfile.findUnique({
-    where: { userId: session!.userId },
+  return authorized(request, ["CUSTOMER"], async actor => {
+    if (Number(request.headers.get("content-length")) > 6 * 1024 * 1024) throw new RequestError("حجم درخواست زیاد است.", 413);
+    let data: unknown;
+    let file: DocumentInput | undefined;
+    if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
+      const form = await request.formData();
+      if (form.getAll("file").length > 1) throw new RequestError("فقط یک پیوست مجاز است.");
+      file = await documentInput(form.get("file"));
+      form.delete("file");
+      data = Object.fromEntries(form);
+    } else data = await request.json().catch(() => null);
+    const input = parse(serviceRequestSchema, data);
+    const result = await createServiceRequest(actor.userId, input, file);
+    return apiSuccess(result, result.replay ? 200 : 201);
   });
-  if (!profile) return apiError("پروفایل مشتری یافت نشد", 404);
-
-  try {
-    const req = await createServiceRequest(
-      profile.id,
-      session!.userId,
-      parsed.data
-    );
-    return apiSuccess(req, 201);
-  } catch (e) {
-    return apiError("خطا در ثبت درخواست", 400);
-  }
 }

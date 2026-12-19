@@ -3,106 +3,40 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RequestPriority, RequestStatus } from "@prisma/client";
+import type { UserRole } from "@prisma/client";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { StatusBadge, PriorityBadge } from "@/components/shared/Badges";
 import { calculateSla } from "@/lib/domain/sla";
-import { REQUEST_STATUS_LABELS } from "@/lib/constants/labels";
+import { faTime, serviceLabel, terminal } from "@/lib/domain/request-workflow";
+import { CoverageBadge } from "@/components/devices/DeviceUI";
+import { WorkflowControls } from "@/components/requests/WorkflowControls";
+import type { getRequestById } from "@/lib/services/request.service";
+import { REQUEST_STATUS_LABELS, REQUEST_PRIORITY_LABELS } from "@/lib/constants/labels";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
-import { Select } from "@/components/ui/Select";
+
 import { useToast } from "@/components/ui/Toast";
 
-type RequestData = {
-  id: string;
-  trackingCode: string;
-  title: string;
-  status: RequestStatus;
-  priority: RequestPriority;
-  problemDescription: string;
-  customerName: string | null;
-  phoneNumber: string | null;
-  clinicAddress: string | null;
-  slaDueAt: Date | string | null;
-  createdAt: Date | string;
-  device: {
-    model: string;
-    serialNumber: string;
-  };
-  customer: {
-    clinicName: string;
-    user: {
-      fullName: string;
-    };
-  };
-  assignedTechnician: {
-    fullName: string;
-    id: string;
-  } | null;
-  statusHistory: {
-    id: string;
-    oldStatus: RequestStatus | null;
-    newStatus: RequestStatus;
-    note: string | null;
-    createdAt: Date | string;
-    changedBy: {
-      fullName: string;
-      role: string;
-    };
-  }[];
-  messages: {
-    id: string;
-    body: string;
-    createdAt: Date | string;
-    sender: {
-      id: string;
-      fullName: string;
-      role: string;
-    };
-  }[];
-  attachments: {
-    id: string;
-    fileName: string;
-    fileUrl: string;
-  }[];
-  serviceReports: {
-    id: string;
-    actionsDone: string;
-    technicalNotes: string | null;
-    createdAt: Date | string;
-    technician: {
-      fullName: string;
-    };
-    usedSpareParts: {
-      quantity: number;
-      sparePart: {
-        name: string;
-      };
-    }[];
-  }[];
-};
+type RequestData = NonNullable<Awaited<ReturnType<typeof getRequestById>>>;
 
 export function RequestDetailView({
+  technicians,
   request,
   role,
   userId,
 }: {
   request: RequestData;
-  role: string;
+  technicians: { id: string; fullName: string }[];
+  role: UserRole;
   userId: string;
 }) {
   const { toast } = useToast();
   const router = useRouter();
 
   const [message, setMessage] = useState("");
-  const [newStatus, setNewStatus] = useState<RequestStatus>(request.status);
-  const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
 
   const sla = calculateSla(request.slaDueAt ? new Date(request.slaDueAt) : null);
-
-  const canChangeStatus =
-    role === "TECHNICIAN" || role === "MANAGER" || role === "SUPPORT";
 
   const backHref =
     role === "MANAGER" || role === "SUPPORT"
@@ -110,13 +44,6 @@ export function RequestDetailView({
       : role === "TECHNICIAN"
         ? "/technician/requests"
         : "/customer/requests";
-
-  const statusOptions = Object.entries(REQUEST_STATUS_LABELS).map(
-    ([value, label]) => ({
-      value,
-      label,
-    })
-  );
 
   async function sendMessage() {
     if (!message.trim()) {
@@ -126,58 +53,33 @@ export function RequestDetailView({
 
     setLoading(true);
 
-    const res = await fetch("/api/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        requestId: request.id,
-        body: message,
-      }),
-    });
+    try {
+      const res = await fetch("/api/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestId: request.id,
+          body: message,
+        }),
+      });
 
-    const json = await res.json();
+      const json = await res.json();
 
-    setLoading(false);
-
-    if (json.success) {
-      toast("پیام با موفقیت ارسال شد", "success");
-      setMessage("");
-      router.refresh();
-    } else {
-      toast(json.error || "خطا در ارسال پیام", "error");
-    }
-  }
-
-  async function changeStatus() {
-    setLoading(true);
-
-    const res = await fetch(`/api/requests/${request.id}/status`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        status: newStatus,
-        note,
-      }),
-    });
-
-    const json = await res.json();
-
-    setLoading(false);
-
-    if (json.success) {
-      toast("وضعیت درخواست با موفقیت به‌روزرسانی شد", "success");
-      router.refresh();
-    } else {
-      toast(json.error || "خطا در تغییر وضعیت درخواست", "error");
-    }
+      if (res.ok && json.success) {
+        toast("پیام با موفقیت ارسال شد", "success");
+        setMessage("");
+        router.refresh();
+      } else {
+        toast(json.error || "خطا در ارسال پیام", "error");
+      }
+    } catch { toast("ارسال پیام تأیید نشد.", "error"); }
+    finally { setLoading(false); }
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [overflow-wrap:anywhere]">
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
         <Link href={backHref} className="text-sm font-medium text-primary hover:underline">
           بازگشت
@@ -195,7 +97,7 @@ export function RequestDetailView({
         </div>
 
         <div
-          className={`mt-3 text-sm ${
+          className={`mt-3 text-sm ${terminal.includes(request.status) ? "text-gray-500" :
             sla.isOverdue
               ? "text-red-600"
               : sla.isWarning
@@ -203,7 +105,8 @@ export function RequestDetailView({
                 : "text-gray-500"
           }`}
         >
-          وضعیت SLA: {sla.label}
+          ثبت: {faTime(request.createdAt)} · مهلت رسیدگی: {faTime(request.slaDueAt)}
+          {!terminal.includes(request.status) && " · " + sla.label}
         </div>
       </div>
 
@@ -212,21 +115,23 @@ export function RequestDetailView({
           <CardHeader title="اطلاعات درخواست" />
 
           <CardContent className="space-y-3 text-sm">
-            <InfoRow
-              label="مشتری / کلینیک"
-              value={request.customerName || request.customer.clinicName}
-            />
+            <InfoRow label="نوع خدمات" value={serviceLabel(request.serviceType)} />
+            <InfoRow label="نام کلینیک" value={request.clinicName || request.customer.clinicName} />
+            <InfoRow label="مسئول دستگاه" value={request.customerName || request.customer.user.fullName} />
+            <InfoRow label="اولویت درخواستی" value={REQUEST_PRIORITY_LABELS[request.requestedPriority ?? request.priority]} />
+            <InfoRow label="اولویت فعلی" value={REQUEST_PRIORITY_LABELS[request.priority]} />
+            <div className="flex items-center justify-between p-2">گارانتی <CoverageBadge device={request.device} /></div>
 
             <InfoRow label="شماره تماس" value={request.phoneNumber || "ثبت نشده"} />
 
             <InfoRow
-              label="آدرس کلینیک"
+              label="آدرس محل دستگاه"
               value={request.clinicAddress || "ثبت نشده"}
             />
 
             <InfoRow
               label="دستگاه"
-              value={`${request.device.model} - ${request.device.serialNumber}`}
+              value={`${request.device.catalogModel?.name ?? request.device.model} - ${request.device.serialNumber}`}
               ltr
             />
 
@@ -248,7 +153,7 @@ export function RequestDetailView({
         </Card>
 
         <Card>
-          <CardHeader title="تاریخچه وضعیت" />
+          <CardHeader title="تاریخچه رسیدگی" />
 
           <CardContent>
             {request.statusHistory.length === 0 ? (
@@ -263,15 +168,16 @@ export function RequestDetailView({
                     className="rounded-xl border border-gray-100 p-3"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <StatusBadge status={history.newStatus} />
+                      <span>{history.oldStatus && history.oldStatus !== history.newStatus && REQUEST_STATUS_LABELS[history.oldStatus] + " ← "}
+                        <StatusBadge status={history.newStatus} /></span>
 
                       <span className="text-xs text-gray-400">
-                        {new Date(history.createdAt).toLocaleString("fa-IR")}
+                        {faTime(history.createdAt)}
                       </span>
                     </div>
 
                     <div className="mt-2 text-xs text-gray-500">
-                      ثبت شده توسط: {history.changedBy.fullName} (
+                      {history.isInternal && "داخلی · "}ثبت شده توسط: {history.changedBy.fullName} (
                       {getRoleLabel(history.changedBy.role)})
                     </div>
 
@@ -288,45 +194,10 @@ export function RequestDetailView({
         </Card>
       </div>
 
-      {canChangeStatus && (
-        <Card>
-          <CardHeader title="تغییر وضعیت درخواست" />
-
-          <CardContent className="space-y-3">
-            <Select
-              id="status"
-              label="وضعیت جدید"
-              value={newStatus}
-              onChange={(e) => setNewStatus(e.target.value as RequestStatus)}
-              options={statusOptions}
-            />
-
-            <Textarea
-              id="note"
-              label="یادداشت تغییر وضعیت"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="مثلاً درخواست بررسی شد و به مرحله انجام منتقل شد."
-              rows={3}
-            />
-
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={changeStatus} loading={loading}>
-                ذخیره وضعیت
-              </Button>
-
-              {role === "TECHNICIAN" && request.status !== "COMPLETED" && (
-                <Link href={`/technician/reports/new?requestId=${request.id}`}>
-                  <Button variant="secondary">ثبت گزارش سرویس</Button>
-                </Link>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <WorkflowControls role={role} request={request} technicians={technicians} />
 
       <Card>
-        <CardHeader title="گفت‌وگو" />
+        <CardHeader title="گفت‌وگوی مشترک" />
 
         <CardContent>
           <div className="mb-4 max-h-72 space-y-3 overflow-y-auto">
@@ -351,7 +222,7 @@ export function RequestDetailView({
                   <p className="mt-1 leading-6 text-gray-700">{item.body}</p>
 
                   <div className="mt-1 text-[10px] text-gray-400">
-                    {new Date(item.createdAt).toLocaleString("fa-IR")}
+                    {faTime(item.createdAt)}
                   </div>
                 </div>
               ))
@@ -410,7 +281,7 @@ export function RequestDetailView({
                   </p>
 
                   <span className="text-xs text-gray-400">
-                    {new Date(report.createdAt).toLocaleString("fa-IR")}
+                    {faTime(report.createdAt)}
                   </span>
                 </div>
 

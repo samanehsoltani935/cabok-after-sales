@@ -1,3 +1,4 @@
+import { terminal } from "@/lib/domain/request-workflow";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -39,14 +40,14 @@ export default async function ManagerDashboardPage() {
     prisma.serviceRequest.count({
       where: {
         status: {
-          notIn: ["COMPLETED", "CLOSED", "REJECTED"],
+          notIn: terminal,
         },
       },
     }),
 
     prisma.serviceRequest.count({
       where: {
-        status: "COMPLETED",
+        status: { in: ["COMPLETED", "CLOSED"] },
       },
     }),
 

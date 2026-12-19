@@ -27,7 +27,8 @@ export default function ManagerNotificationsPage() {
   }, []);
 
   async function markRead(id: string) {
-    await fetch(`/api/notifications/${id}/read`, { method: "PUT" });
+    const response = await fetch(`/api/notifications/${id}/read`, { method: "PUT" });
+    if (!response.ok) return;
     setItems((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
     );
@@ -39,7 +40,7 @@ export default function ManagerNotificationsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-lg font-bold text-gray-900">اعلان‌ها</h1>
-        <p className="text-sm text-gray-500 mt-1">لاگ اعلان‌های سیستم</p>
+        <p className="text-sm text-gray-500 mt-1">پیام‌های داخلی سامانه</p>
       </div>
 
       <div className="space-y-2">

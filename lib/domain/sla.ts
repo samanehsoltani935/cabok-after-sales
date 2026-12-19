@@ -35,8 +35,7 @@ export function calculateSla(slaDueAt: Date | null | undefined): SlaInfo {
   return { remainingHours, isOverdue, isWarning, label };
 }
 
-export function defaultSlaDue(priority: string): Date {
-  const now = new Date();
+export function defaultSlaDue(priority: string, now = new Date()): Date {
   const hours: Record<string, number> = {
     URGENT: 8,
     HIGH: 24,

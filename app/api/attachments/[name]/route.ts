@@ -13,14 +13,15 @@ export async function GET(request: NextRequest, { params }: { params: { name: st
   const scope = requestScope(session);
   const match = await prisma.attachment.findFirst({
     where: {
+      ...(session.role === "CUSTOMER" && { serviceReportId: null }),
       fileUrl: "/uploads/attachments/" + params.name,
       OR: [{ request: scope }, { requestId: null, serviceReport: { request: scope } }],
     },
-    select: { id: true },
+    select: { id: true, content: true },
   });
   if (!match) return apiError("فایل یافت نشد.", 404);
   try {
-    return new Response(new Uint8Array(await readAttachment(params.name)), {
+    return new Response(new Uint8Array(match.content ?? await readAttachment(params.name)), {
       headers: {
         "Content-Type": "application/octet-stream", "Content-Disposition": "attachment",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",

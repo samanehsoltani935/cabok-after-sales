@@ -22,7 +22,7 @@ const quickLinks = [
   {
     title: "ثبت درخواست جدید",
     desc: "ثبت خرابی، سرویس یا تعویض قطعه",
-    href: "/support/new-request",
+    href: "/customer/requests/new",
   },
 ];
 

@@ -16,6 +16,7 @@ export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   COMPLETED: "تکمیل شده",
   CLOSED: "بسته شده",
   REJECTED: "رد شده",
+  CANCELLED: "لغو شده",
 };
 
 export const REQUEST_PRIORITY_LABELS: Record<RequestPriority, string> = {
@@ -47,6 +48,7 @@ export const STATUS_COLORS: Record<RequestStatus, string> = {
   IN_PROGRESS: "bg-cyan-50 text-cyan-700 border-cyan-100",
   COMPLETED: "bg-green-50 text-green-700 border-green-100",
   CLOSED: "bg-gray-50 text-gray-600 border-gray-100",
+  CANCELLED: "bg-slate-100 text-slate-700 border-slate-300",
   REJECTED: "bg-red-50 text-red-700 border-red-100",
 };
 

@@ -1,34 +1,12 @@
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
-import { NextRequest } from "next/server";
-import { apiError, apiSuccess, requireRole, zodFirstError } from "@/lib/api/helpers";
-import { getApiSession } from "@/lib/auth/api-session";
+import type { NextRequest } from "next/server";
+import { apiSuccess } from "@/lib/api/helpers";
+import { authorized, parse } from "@/lib/api/requests";
 import { assignTechnicianSchema } from "@/lib/validations/schemas";
-import { assignTechnician } from "@/lib/services/request.service";
+import { updateRequest } from "@/lib/services/request.service";
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  const session = await getApiSession(request);
-  const denied = requireRole(session, ["MANAGER", "SUPPORT"]);
-  if (denied) return denied;
-
-  const body = await request.json();
-  const parsed = assignTechnicianSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError(zodFirstError(parsed.error));
-  }
-
-  try {
-    const updated = await assignTechnician(
-      params.id,
-      parsed.data.technicianId,
-      session!.userId
-    );
-    return apiSuccess(updated);
-  } catch (e) {
-    return apiError("ارجاع درخواست ممکن نیست.", 400);
-  }
+export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+  return authorized(request, ["MANAGER", "SUPPORT"], async actor => {
+    const input = parse(assignTechnicianSchema, await request.json().catch(() => null));
+    return apiSuccess(await updateRequest(params.id, actor, { kind: "assign", ...input }));
+  });
 }

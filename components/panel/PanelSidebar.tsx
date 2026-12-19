@@ -42,6 +42,7 @@ const menus: Record<string, { title: string; items: MenuItem[] }> = {
         label: "درخواست‌های من",
         icon: <FileText size={16} />,
       },
+      { href: "/customer/notifications", label: "اعلان‌ها", icon: <Bell size={16} /> },
     ],
   },
 
@@ -53,6 +54,7 @@ const menus: Record<string, { title: string; items: MenuItem[] }> = {
         label: "درخواست‌های ارجاع‌شده",
         icon: <Wrench size={16} />,
       },
+      { href: "/technician/notifications", label: "اعلان‌ها", icon: <Bell size={16} /> },
     ],
   },
 

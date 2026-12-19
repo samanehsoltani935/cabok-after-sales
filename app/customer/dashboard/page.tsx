@@ -1,3 +1,4 @@
+import { terminal } from "@/lib/domain/request-workflow";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -41,7 +42,7 @@ export default async function CustomerDashboardPage() {
           where: {
             customerId: profile.id,
             status: {
-              notIn: ["COMPLETED", "CLOSED", "REJECTED"],
+              notIn: terminal,
             },
           },
         })

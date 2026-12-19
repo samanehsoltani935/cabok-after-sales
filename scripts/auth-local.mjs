@@ -70,6 +70,16 @@ try {
     console.log("Isolated populated migration passed");
   }
   psql(migration);
+  stage = "service request migration";
+  const services = readFileSync("prisma/migrations/20261217201000_service_requests/migration.sql", "utf8");
+  if (check) {
+    psql("SET search_path TO trial;\n" + services);
+    assert.equal(psql(`SET search_path TO trial;
+      SELECT count(*) FROM "ServiceRequest" WHERE id='r' AND "deviceId"='d'
+        AND "serviceType" IS NULL AND "trackingCode"='ticket' AND status='NEW'`), "1");
+    console.log("Isolated legacy service migration passed");
+  }
+  psql(services);
   Object.assign(process.env, {
     DATABASE_URL: "postgresql://postgres:" + dbPassword + "@127.0.0.1:" + port + "/cabok_test",
     JWT_SECRET: random(), JWT_EXPIRES_IN: "1h", NEXT_TELEMETRY_DISABLED: "1",
@@ -78,24 +88,41 @@ try {
   stage = "starting Next.js";
   const { default: next } = await import("next");
   const hostname = "127.0.0.1";
-  const app = next({ dev: true, hostname, port: 3100 });
+  const server = createServer();
+  for (const candidate of [3100, 43100, 0]) {
+    stage = `binding ${hostname}:${candidate}`;
+    try {
+      server.listen(candidate, hostname);
+      await once(server, "listening");
+      break;
+    } catch (error) {
+      if (!candidate || !["EACCES", "EADDRINUSE"].includes(error.code)) throw error;
+      console.warn(`Local port ${candidate} unavailable (${error.code}), trying another port.`);
+    }
+  }
+  const webPort = server.address().port;
+  const base = `http://${hostname}:${webPort}`;
+  process.env.PORT = String(webPort);
+  stage = "preparing Next.js";
+  const app = next({ dev: true, hostname, port: webPort });
+  server.on("request", app.getRequestHandler());
   await app.prepare();
-  const server = createServer(app.getRequestHandler());
-  server.listen(3100, hostname);
-  await once(server, "listening");
-  const base = "http://127.0.0.1:3100";
   if (!check) {
     // Optional interactive manager provisioning is restricted to this temporary container.
     if (process.argv.includes("--manager")) {
       const { createInterface } = await import("node:readline");
       const consoleInput = createInterface({ input: process.stdin, output: process.stdout });
-      console.log("Register manager@example.invalid locally, then type promote here before logging in.");
+      console.log("Register locally before login: manager@example.invalid -> promote, tech@example.invalid -> tech, support@example.invalid -> support.");
       consoleInput.on("line", line => {
         if (line.trim() === "stop") process.exit(0);
-        if (line.trim() === "promote") {
-          const result = psql(`UPDATE "User" SET role='MANAGER',"updatedAt"=now()
-            WHERE email='manager@example.invalid' AND role='CUSTOMER' RETURNING 1`);
-          console.log(result === "1" ? "Manager ready. Log in again." : "No matching customer.");
+        const accounts = {
+          promote: ["manager", "MANAGER"], tech: ["tech", "TECHNICIAN"], support: ["support", "SUPPORT"],
+        };
+        if (Object.hasOwn(accounts, line.trim())) {
+          const [name, role] = accounts[line.trim()];
+          const result = psql(`UPDATE "User" SET role='${role}',"updatedAt"=now()
+            WHERE email='${name}@example.invalid' AND role='CUSTOMER' RETURNING 1`);
+          console.log(result === "1" ? name === "manager" ? "Manager ready. Log in again." : "Staff ready. Log in again." : "No matching customer.");
         }
       });
     }
@@ -166,6 +193,10 @@ try {
     stage = "device checks";
     const { checkDevices } = await import("./check-devices.mjs");
     await checkDevices({ call, psql, input, setCookie: value => { cookie = value; }, second: cookie });
+    cookie = repaired.headers.get("set-cookie").split(";")[0];
+    stage = "service workflow checks";
+    const { checkRequests } = await import("./check-requests.mjs");
+    await checkRequests({ call, psql, input, base, setCookie: value => { cookie = value; }, second: cookie });
     cookie = repaired.headers.get("set-cookie").split(";")[0];
     psql(`UPDATE "User" SET "isActive"=false WHERE id='legacy'`);
     await call("/api/me", 401);

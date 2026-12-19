@@ -31,6 +31,7 @@ enum RequestStatus {
   COMPLETED
   CLOSED
   REJECTED
+  CANCELLED
 }
 
 enum WarrantyStatus {
@@ -165,6 +166,11 @@ model ServiceRequest {
   customerId           String
   deviceId             String
   assignedTechnicianId String?
+  serviceType          String?
+  clinicName           String?
+  requestedPriority    RequestPriority?
+  submissionKey        String?
+  submissionHash       String?
   title                String
   customerName         String?
   phoneNumber          String?
@@ -184,6 +190,10 @@ model ServiceRequest {
   attachments        Attachment[]
   messages           Message[]
   notifications      Notification[]
+
+  @@unique([customerId, submissionKey])
+  @@index([assignedTechnicianId, createdAt])
+  @@index([status, slaDueAt])
 }
 
 model RequestStatusHistory {
@@ -192,6 +202,9 @@ model RequestStatusHistory {
   changedById String
   oldStatus   RequestStatus?
   newStatus   RequestStatus
+  isInternal  Boolean        @default(true)
+  previousTechnicianId String?
+  technicianId String?
   note        String?
   createdAt   DateTime       @default(now())
 
@@ -243,6 +256,7 @@ model Attachment {
   requestId       String?
   serviceReportId String?
   uploadedById    String
+  content         Bytes?
   fileName        String
   fileUrl         String
   fileType        String

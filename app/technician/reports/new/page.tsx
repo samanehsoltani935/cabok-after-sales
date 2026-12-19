@@ -166,7 +166,7 @@ export default function NewServiceReportPage() {
             <Textarea
               id="actionsDone"
               name="actionsDone"
-              label="اقدامات انجام‌شده"
+              label="نتیجه خدمات برای مشتری (حداقل ۱۰ نویسه)"
               placeholder="مثلاً بررسی دستگاه، تست عملکرد، تنظیمات مجدد یا تعویض قطعه"
               required
               rows={4}
@@ -175,7 +175,7 @@ export default function NewServiceReportPage() {
             <Textarea
               id="technicalNotes"
               name="technicalNotes"
-              label="یادداشت فنی"
+              label="یادداشت فنی داخلی (مخفی از مشتری)"
               placeholder="توضیحات تکمیلی کارشناس فنی"
               rows={3}
             />

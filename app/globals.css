@@ -3,14 +3,12 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ۲. فونت‌ها */
-@import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+
 
 /* ۳. لایه‌ها و استایل‌های شخصی */
 @layer base {
   body {
-    font-family: 'Vazirmatn', sans-serif;
+    font-family: var(--font-vazirmatn), var(--font-roboto), sans-serif;
   }
 }
 

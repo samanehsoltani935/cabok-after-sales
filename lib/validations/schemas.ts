@@ -1,3 +1,4 @@
+import { serviceTypes } from "@/lib/domain/request-workflow";
 import { z } from "zod";
 
 const requiredText = (message: string) => z.string({ error: message }).trim().min(1, message);
@@ -36,48 +37,42 @@ export const registerSchema = profileSchema.extend({
     .refine(value => !value || /^\d{10,11}$/.test(value), "کد ملی یا شناسه شرکت باید ۱۰ یا ۱۱ رقم باشد").optional(),
 });
 
-export const serviceRequestSchema = z.object({
-  deviceId: z.string().min(1, "دستگاه را انتخاب کنید"),
-  title: z.string().min(3, "عنوان درخواست الزامی است"),
-  customerName: z.string().min(2, "نام مشتری الزامی است"),
-  phoneNumber: z.string().min(10, "شماره تماس معتبر وارد کنید"),
-  clinicAddress: z.string().min(5, "آدرس کلینیک الزامی است"),
-  problemDescription: z.string().min(10, "شرح مشکل حداقل ۱۰ کاراکتر باشد"),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
+const priority = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
+const note = requiredText("توضیحات را وارد کنید.").max(2000, "توضیحات طولانی است.");
+export const serviceRequestSchema = z.strictObject({
+  submissionKey: z.uuid("شناسه ارسال معتبر نیست. صفحه را تازه کنید."),
+  deviceId: requiredText("دستگاه را انتخاب کنید").max(100),
+  clinicName: requiredText("نام کلینیک الزامی است").min(2, "نام کلینیک کوتاه است").max(150),
+  customerName: requiredText("نام مسئول الزامی است").min(2, "نام مسئول کوتاه است").max(120),
+  phoneNumber: phone,
+  clinicAddress: requiredText("آدرس محل دستگاه الزامی است").min(5, "آدرس کامل را وارد کنید").max(500),
+  serviceType: z.enum(Object.keys(serviceTypes) as [string, ...string[]], { error: "نوع خدمات را انتخاب کنید" }),
+  title: requiredText("عنوان مشکل را وارد کنید").min(3, "عنوان کوتاه است").max(180),
+  problemDescription: requiredText("شرح مشکل را وارد کنید").min(10, "شرح مشکل حداقل ۱۰ نویسه باشد").max(6000),
+  priority,
 });
 
-export const statusChangeSchema = z.object({
-  status: z.enum([
-    "NEW",
-    "IN_REVIEW",
-    "NEED_MORE_INFO",
-    "WAITING_FOR_PART",
-    "TECHNICIAN_ASSIGNED",
-    "IN_PROGRESS",
-    "COMPLETED",
-    "CLOSED",
-    "REJECTED",
-  ]),
-  note: z.string().optional(),
+export const statusChangeSchema = z.strictObject({
+  status: z.enum(["NEW", "IN_REVIEW", "NEED_MORE_INFO", "WAITING_FOR_PART",
+    "TECHNICIAN_ASSIGNED", "IN_PROGRESS", "COMPLETED", "CLOSED", "REJECTED", "CANCELLED"]),
+  note: note.optional(),
 });
 
-export const assignTechnicianSchema = z.object({
-  technicianId: z.string().min(1, "تکنسین را انتخاب کنید"),
+export const assignTechnicianSchema = z.strictObject({
+  technicianId: requiredText("تکنسین را انتخاب کنید"), note: note.optional(),
 });
 
-export const serviceReportSchema = z.object({
+export const followupSchema = z.strictObject({ priority: priority.optional(), note: note.optional() })
+  .refine(value => value.priority || value.note, "اولویت یا یادداشت را وارد کنید.");
+
+export const serviceReportSchema = z.strictObject({
   requestId: z.string().min(1),
-  actionsDone: z.string().min(5, "اقدامات انجام‌شده الزامی است"),
-  technicalNotes: z.string().optional(),
-  finalStatus: z.enum(["COMPLETED", "CLOSED", "IN_PROGRESS"]).default("COMPLETED"),
-  spareParts: z
-    .array(
-      z.object({
-        sparePartId: z.string(),
-        quantity: z.number().int().positive(),
-      })
-    )
-    .optional(),
+  actionsDone: requiredText("نتیجه خدمات الزامی است").min(10, "نتیجه خدمات حداقل ۱۰ نویسه باشد")
+    .max(6000).refine(value => (value.match(/[a-zA-Zآ-ی]/g)?.length ?? 0) >= 5 &&
+      new Set(value.trim().split(/\s+/)).size > 1, "نتیجه اقدامات انجام‌شده را توضیح دهید."),
+  technicalNotes: z.string().max(6000).optional(),
+  finalStatus: z.literal("COMPLETED", { error: "گزارش باید نتیجه نهایی خدمات را ثبت کند." }),
+  spareParts: z.array(z.object({ sparePartId: z.string().min(1), quantity: z.number().int().positive() })).max(50).optional(),
 });
 
 export const messageSchema = z.object({
